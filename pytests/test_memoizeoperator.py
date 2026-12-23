@@ -14,6 +14,7 @@ import pytest
 
 from pylops import MemoizeOperator
 from pylops.basicoperators import Diagonal, MatrixMult, VStack
+from pylops.utils import dottest
 
 par1 = {"ny": 11, "nx": 11, "imag": 0, "dtype": "float32"}  # square real
 par1j = {"ny": 11, "nx": 11, "imag": 1j, "dtype": "complex64"}  # square imag
@@ -148,3 +149,34 @@ def test_memoize_evals_2(par):
     y2 = np.concatenate([np.real(y), np.imag(y)])
     xinv2 = Aop2.div(y2)
     assert_array_almost_equal(xinv2, x, decimal=2 if rdtype == np.float32 else 4)
+
+
+@pytest.mark.parametrize("par", [par1, par1j, par2, par2j])
+@pytest.mark.parametrize("adjoint", [False, True])
+def test_memoize_cache_hit_output_is_independent(par, adjoint):
+    """Mutating a returned vector must not change subsequent cache hits."""
+    A = np.random.normal(size=(par["ny"], par["nx"])) + par["imag"] * np.random.normal(
+        size=(par["ny"], par["nx"])
+    )
+    Aop = MatrixMult(A.astype(par["dtype"]), dtype=par["dtype"])
+    MOp = MemoizeOperator(Aop)
+    assert dottest(
+        MOp,
+        par["ny"],
+        par["nx"],
+        complexflag=int(par["imag"] != 0) * 3,
+        backend=backend,
+    )
+    # The dot test warms the cache with unrelated vectors.
+    evaluations = MOp.neval
+    Op = Aop.H if adjoint else Aop
+    CachedOp = MOp.H if adjoint else MOp
+    x = np.random.normal(size=Op.shape[1]).astype(par["dtype"])
+    expected = Op @ x
+
+    assert_array_equal(CachedOp @ x, expected)
+    hit = CachedOp @ x
+    hit *= -2
+
+    assert_array_equal(CachedOp @ x, expected)
+    assert MOp.neval == evaluations + 1

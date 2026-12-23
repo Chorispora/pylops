@@ -14,7 +14,8 @@ class MemoizeOperator(LinearOperator):
     functionality - i.e., store the last ``max_neval`` model/data
     vector pairs for forward and adjoint evaluations. Note that cache
     hits require identical input values and dtype; nearby vectors are
-    evaluated independently.
+    evaluated independently. Cached results are returned as copies so that
+    in-place changes to an output do not affect later evaluations.
 
     Parameters
     ----------
@@ -56,7 +57,7 @@ class MemoizeOperator(LinearOperator):
                 and xstored.dtype == x.dtype
                 and np.array_equal(xstored, x)
             ):
-                return ystored
+                return ystored.copy()
         if len(self.store) + 1 > self.max_neval:
             del self.store[0]  # Delete oldest
             del self._store_is_adjoint[0]
@@ -71,7 +72,7 @@ class MemoizeOperator(LinearOperator):
             self.store, self._store_is_adjoint, strict=True
         ):
             if is_adjoint and ystored.dtype == y.dtype and np.array_equal(ystored, y):
-                return xstored
+                return xstored.copy()
         if len(self.store) + 1 > self.max_neval:
             del self.store[0]  # Delete oldest
             del self._store_is_adjoint[0]
